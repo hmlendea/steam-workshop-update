@@ -399,9 +399,12 @@ get_logged_in_steamid() {
 # Query ISteamRemoteStorage/GetPublishedFileDetails once, before any content is
 # sent, so that a wrong app or a wrong owner account fails as a clear
 # pre-upload error rather than an opaque client failure. The endpoint is
-# unauthenticated and returns the item's public metadata as JSON. The creator
-# comparison is skipped when the SteamID could not be resolved, because a
-# headless client does not reliably record it.
+# unauthenticated and returns the item's public metadata as JSON, so an
+# unlisted, private, or pre-release item yields no app or creator metadata; that
+# case is inconclusive rather than fatal, because SteamCMD can still update an
+# item the API does not expose. The creator comparison is also skipped when the
+# SteamID could not be resolved, because a headless client does not reliably
+# record it.
 validate_published_item() {
     local steamid="$1"
     local response
@@ -433,6 +436,14 @@ validate_published_item() {
     if ! grep -qE '"publishedfileid"[[:space:]]*:[[:space:]]*"'"${INPUT_ITEMID}"'"' <<< "${response}"; then
         echo "FATAL: Workshop item ${INPUT_ITEMID} does not exist or is not visible to the API." >&2
         return 1
+    fi
+
+    # The per-item result is 9 when Steam exposes no metadata, which happens for
+    # every item that is not publicly listed. The absence of app metadata is
+    # therefore not proof of a wrong app.
+    if ! grep -qE '"consumer_app_id"[[:space:]]*:' <<< "${response}"; then
+        echo "WARNING: Steam returned no public metadata for Workshop item ${INPUT_ITEMID}; skipping the app and creator validation."
+        return 0
     fi
 
     if ! grep -qE '"consumer_app_id"[[:space:]]*:[[:space:]]*'"${INPUT_APPID}"'[[:space:]]*[,}]' <<< "${response}"; then

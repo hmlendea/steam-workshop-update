@@ -8,7 +8,7 @@
 4. It resolves the preview image, downscales it if either dimension exceeds 512 pixels, then expands the input strings and the workspace prefix into `${STEAMCMD_ROOT}/workshop.vdf`, adding `previewfile` only when a preview image resolves, and prints that file.
 5. `authenticate_steamcmd` logs in and quits so the client writes the account's session state where it can ([password-only or seeded authentication](./authentication.md)).
 6. `get_logged_in_steamid` reads the logging-in account's SteamID from the client's `loginusers.vdf` when SteamCMD wrote it; a missing or unusable file yields an empty value and a warning instead of a fatal error.
-7. `validate_published_item` queries `ISteamRemoteStorage/GetPublishedFileDetails` once and fails as a clear pre-upload error unless the result is one and the item's `consumer_app_id` matches the requested app. When a SteamID resolved, the item's `creator` must also match the logging-in account; otherwise that comparison is skipped.
+7. `validate_published_item` queries `ISteamRemoteStorage/GetPublishedFileDetails` once. It fails as a clear pre-upload error when the item is absent or, for a publicly returned item, when `consumer_app_id` does not match the requested app. When public metadata is available and a SteamID resolved, the item's `creator` must also match the logging-in account; an item the API exposes only as an ID is inconclusive and proceeds.
 8. `run_steamcmd` chooses [password-only or seeded authentication](./authentication.md) and sends login, `workshop_build_item`, and quit commands in one invocation. The client reads the descriptor and content, interacts with Steam, and returns a status.
 9. Status zero sets the local success flag and breaks the loop.
 10. After a successful upload the script waits a fixed 30-second cooldown, then exits zero. The runner observes process success; the action publishes no output value.
@@ -33,7 +33,7 @@ sequenceDiagram
     S-->>E: loginusers.vdf written (not guaranteed headless)
     E->>A: GetPublishedFileDetails(itemid)
     A-->>E: result, consumer_app_id, creator
-    E->>E: Fail unless result==1 and app matches; creator checked when resolved
+    E->>E: Fail unless result==1 and item exists; check app and creator when metadata resolves
     E->>S: login and workshop_build_item(VDF)
     S->>V: Content upload
     V-->>S: External service result
@@ -45,7 +45,7 @@ sequenceDiagram
 
 A helper failure skips SteamCMD and enters the same retry path as a client failure. Each retry uses the same descriptor and content path, but SteamCMD reads the content again; the action makes no immutable content snapshot.
 
-A wrong app, a nonexistent item, or an item owned by another account fails the pre-check before the retry loop, so no content is sent and no attempt is made. The pre-check queries the public API once; it cannot confirm that the account holds upload rights, only that it is the item's creator.
+A wrong app, a nonexistent item, or an item owned by another account fails the pre-check before the retry loop when the public metadata and identity are available, so no content is sent and no attempt is made. An item that Steam exposes only by id, without public metadata, does not fail the pre-check: the query is inconclusive. The pre-check queries the public API once; it cannot confirm that the account holds upload rights, and it cannot evaluate app or creator metadata that Steam does not expose.
 
 A nonzero client status does not establish that no remote side effect occurred. A connection could fail after remote acceptance; retrying is therefore not an exactly-once transaction. The action does not reconcile the remote result.
 

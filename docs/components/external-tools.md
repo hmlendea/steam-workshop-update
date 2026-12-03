@@ -23,7 +23,7 @@ The [installer](../../scripts/install-steamcmd.sh) downloads release `v1.0.1`, L
 
 ## Steam Web API
 
-After a successful login and before any upload attempt, `validate_published_item` posts `itemcount=1` and `publishedfileids[0]=${INPUT_ITEMID}` to `https://api.steampowered.com/ISteamRemoteStorage/GetPublishedFileDetails/v1/` using `curl` (falling back to `wget`). The endpoint is unauthenticated and returns the item's public metadata as JSON. The call is idempotent and read-only, leaves no local state, and runs once rather than per attempt. A transport failure, a `result` other than one, a missing item, or a mismatched `consumer_app_id` aborts the run before the retry loop. A mismatched `creator` also aborts it when `loginusers.vdf` supplied a SteamID; otherwise creator validation is unavailable.
+After a successful login and before any upload attempt, `validate_published_item` posts `itemcount=1` and `publishedfileids[0]=${INPUT_ITEMID}` to `https://api.steampowered.com/ISteamRemoteStorage/GetPublishedFileDetails/v1/` using `curl` (falling back to `wget`). The endpoint is unauthenticated and returns the item's public metadata as JSON. The call is idempotent and read-only, leaves no local state, and runs once rather than per attempt. A transport failure or a missing item aborts the run before the retry loop; a mismatched `consumer_app_id` aborts it when metadata is present, and so does a mismatched `creator` when both metadata and `loginusers.vdf` supplied a SteamID. When the API returns only the item's id with per-item result nine, metadata is unavailable for an unlisted or private item and the check proceeds.
 
 ## Shared Operational Limits
 

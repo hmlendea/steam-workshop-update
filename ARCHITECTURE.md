@@ -49,7 +49,7 @@ The action previously ran inside a Docker container. GitHub's Ubuntu 26.04 runne
 2. **Validation**: The entrypoint script validates required environment variables (`STEAM_USERNAME`, `STEAM_PASSWORD`), requires an executable client, validates the inputs, and validates the content path and an explicitly requested preview image.
 3. **Configuration**: A `workshop.vdf` file is generated with the provided inputs (`appid`, `itemid`, `path`, `changenote`, `icon`), including a `previewfile` field when a preview image applies. A preview larger than 512 pixels in either dimension is first downscaled into a copy under `${STEAMCMD_ROOT}`.
 4. **Authentication**: The script authenticates with Steam using `steamcmd`, optionally generating a 2FA code from the provided seed, and resolves the logging-in account's SteamID when headless SteamCMD records it.
-5. **Pre-upload validation**: Before any content is sent, the script queries `ISteamRemoteStorage/GetPublishedFileDetails` and fails as a clear pre-upload error unless the item exists and its app matches the requested app. When the SteamID resolved, its creator must also match the logging-in account.
+5. **Pre-upload validation**: Before any content is sent, the script queries `ISteamRemoteStorage/GetPublishedFileDetails` and fails as a clear pre-upload error when the item is absent or, for a publicly returned item, when its app does not match the requested app. When public metadata is available and the SteamID resolved, its creator must also match the logging-in account; an item the API exposes only by id is inconclusive.
 6. **Upload**: The action retries the workshop upload up to three times on failure.
 7. **Completion**: On success, the action exits with status `0`. On failure, it prints the client logs and exits with status `2`.
 
@@ -137,7 +137,7 @@ bash tests/test_entrypoint.sh
 - **No Persistent Storage**: The action does not persist data beyond the job lifetime, though the installed client and its Steam session remain under `${STEAMCMD_ROOT}` until the runner is discarded.
 - **Mutable Client Download**: SteamCMD is fetched from an unpinned CDN URL; the helper URL carries a version but no integrity check.
 - **Limited Retries**: Upload retries are capped at three attempts.
-- **Pre-Upload Item Validation**: The item's app is verified through the unauthenticated public Steam Web API before any content is sent; the creator is also verified when SteamCMD recorded the logging-in SteamID. Upload permissions and uploaded bytes are not verified.
+- **Pre-Upload Item Validation**: The item's app is verified through the unauthenticated public Steam Web API before any content is sent; the creator is also verified when SteamCMD recorded the logging-in SteamID and Steam exposes the item publicly. Items the API returns only by id are inconclusive. Upload permissions and uploaded bytes are not verified.
 - **Steam API Dependencies**: The action relies on the Steam Workshop API, the public Steam Web API, and `steamcmd` for validation, authentication, and upload operations.
 
 ## 🔗 External Dependencies

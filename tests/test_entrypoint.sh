@@ -626,6 +626,12 @@ test_validate_published_item() {
     (validate_published_item "$steamid") >/dev/null 2>&1
     assert_exit_code "Absent item rejected" "1" "$?"
 
+    # An unlisted item exposes only its id and a per-item result of 9; the
+    # absence of app metadata is inconclusive and must not fail the run.
+    MOCK_RESPONSE='{"response":{"resultcount":1,"publishedfiledetails":[{"publishedfileid":"1234567890","result":9}]},"result":1}'
+    (validate_published_item "$steamid") >/dev/null 2>&1
+    assert_exit_code "Unlisted item without app metadata accepted" "0" "$?"
+
     # The item must belong to the requested app.
     MOCK_RESPONSE='{"response":{"publishedfiledetails":[{"publishedfileid":"1234567890","creator":"76561198000000001","consumer_app_id":12345}]},"result":1}'
     (validate_published_item "$steamid") >/dev/null 2>&1
