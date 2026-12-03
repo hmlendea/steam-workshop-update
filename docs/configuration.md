@@ -38,6 +38,6 @@ Credentials must be supplied through the calling step's `env`, because composite
 
 ## Fixed Values
 
-The VDF lives at `${STEAMCMD_ROOT}/workshop.vdf`; SteamCMD at `${STEAMCMD_ROOT}/install/steamcmd.sh`; the helper at `${STEAMCMD_ROOT}/steam-totp`. `ATTEMPTS_MAX=3`, a two-second post-failure delay, and `PREVIEW_MAX_DIMENSION=512` are hardcoded, and a downscaled preview is written to `${STEAMCMD_ROOT}/preview.<extension>`. These are not action inputs.
+The VDF lives at `${STEAMCMD_ROOT}/workshop.vdf`; SteamCMD at `${STEAMCMD_ROOT}/install/steamcmd.sh`; the helper at `${STEAMCMD_ROOT}/steam-totp`. `ATTEMPTS_MAX=3`, a two-second unseeded post-failure delay, the 30-second `TOTP_WINDOW_SECONDS` with a two-second `TOTP_WINDOW_MARGIN_SECONDS`, and `PREVIEW_MAX_DIMENSION=512` are hardcoded, and a downscaled preview is written to `${STEAMCMD_ROOT}/preview.<extension>`. These are not action inputs.
 
 Changes to any interface value require synchronized review of [metadata](../action.yml), [orchestration](../entrypoint.sh), [workflow examples](./api-usage-examples.md), and [contracts](./invariants.md).

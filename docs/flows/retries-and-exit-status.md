@@ -15,11 +15,12 @@ Because the command is used as an `if` condition, a failed attempt is retried in
 
 Observed behaviour:
 1. The first iteration prints `Attempt 1 of 3...`.
-2. A failure prints `Attempt 1 failed.` followed by `Retrying...` and a two-second delay.
-3. At most three invocations occur; the delay is skipped after the final attempt.
-4. Success at any iteration breaks the loop, then the script waits a fixed `POST_UPLOAD_COOLDOWN_SECONDS` (30) delay before exiting zero, allowing the remote item to settle.
+2. A failure prints `Attempt 1 failed.` followed by `Retrying...` and a delay.
+3. The delay is two seconds without a two-factor seed. With `STEAM_2FASEED` set, `wait_for_next_totp_window` instead sleeps until the next 30-second code window plus `TOTP_WINDOW_MARGIN_SECONDS` (two), so the regenerated code is guaranteed to differ from the rejected one ([authentication](./authentication.md)).
+4. At most three invocations occur; the delay is skipped after the final attempt.
+5. Success at any iteration breaks the loop, then the script waits a fixed `POST_UPLOAD_COOLDOWN_SECONDS` (30) delay before exiting zero, allowing the remote item to settle.
 
-There is no local deadline and no exponential backoff beyond the fixed two-second retry delay and the fixed post-upload cooldown.
+There is no local deadline and no exponential backoff beyond the fixed retry delays and the fixed post-upload cooldown.
 
 ## Exit Contract
 

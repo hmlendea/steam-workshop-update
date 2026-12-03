@@ -17,7 +17,7 @@
 7. Overwrite `${STEAMCMD_ROOT}/workshop.vdf` from the input variables and workspace path, adding `previewfile` only when a preview image resolves, then print it.
 8. Initialise loop state and invoke `run_steamcmd` inside an `if` condition.
 9. On status zero, set `IS_SUCCESSFUL=1`, break, and exit zero.
-10. On failure, increment the counter, print a retry message, and delay two seconds unless the budget is exhausted.
+10. On failure, increment the counter, print a retry message, and delay before the next attempt unless the budget is exhausted. Without a seed the delay is two seconds; with `STEAM_2FASEED` set, `wait_for_next_totp_window` sleeps until the next 30-second code window plus a skew margin so the regenerated code differs.
 11. If the loop terminates without success, print two client log files and exit two.
 
 `set -euo pipefail` is enabled, so an untested command failure stops the script. Descriptor generation is not gated explicitly, but a write failure now terminates execution before the client runs.
