@@ -10,7 +10,7 @@
 | SteamCMD client | `steamcmd_linux.tar.gz` from the Steam CDN, unpinned | Downloaded and bootstrapped at install time |
 | `steam-totp` | GitHub release `v1.0.1`, asset `steam-totp_1.0.1_linux-x64` | Downloaded at install time, executed only with seed |
 | ImageMagick | Present on GitHub-hosted runners; added as `imagemagick`/`ImageMagick` when missing | Reads and downscales the preview image to the 512-pixel limit; without it a resolved preview aborts the run |
-| `curl` or `wget` | Runner image | Queries `ISteamRemoteStorage/GetPublishedFileDetails` for the pre-upload ownership/app check; without either the pre-check aborts the run |
+| `curl` or `wget` | Runner image | Queries `ISteamRemoteStorage/GetPublishedFileDetails` for the pre-upload app check and optional creator check; without either the pre-check aborts the run |
 | Bash and basic utilities | Runner image | Conditions, arithmetic, heredoc, `cat`, `tar`, `sleep`, `awk`, `grep`; absent tools break orchestration |
 | Steam services | External Valve infrastructure | Authentication and Workshop publication; no local substitute in production |
 

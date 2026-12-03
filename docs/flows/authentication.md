@@ -2,7 +2,7 @@
 
 ## Branch Decision
 
-In [entrypoint.sh](../../entrypoint.sh), the credentials are used twice. First `authenticate_steamcmd` runs `generate_totp_code` and `build_login_args`, then logs in and quits so the client writes the account's session state and `get_logged_in_steamid` can read the logging-in SteamID for the ownership pre-check. Separately, `run_steamcmd` repeats `generate_totp_code` and `build_login_args` for the upload invocation. Username and password have already passed nonempty checks, but are not otherwise validated.
+In [entrypoint.sh](../../entrypoint.sh), the credentials are used twice. First `authenticate_steamcmd` runs `generate_totp_code` and `build_login_args`, then logs in and quits. When SteamCMD writes `loginusers.vdf`, `get_logged_in_steamid` reads the logging-in SteamID for the ownership pre-check; a headless client may omit that file, in which case creator validation is skipped. Separately, `run_steamcmd` repeats `generate_totp_code` and `build_login_args` for the upload invocation. Username and password have already passed nonempty checks, but are not otherwise validated.
 
 | Condition | Execution | Status Observed |
 |---|---|---|

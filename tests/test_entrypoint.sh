@@ -645,6 +645,32 @@ test_validate_published_item() {
     unset -f curl
 }
 
+test_validate_published_item_without_steamid() {
+    echo -e "\n${YELLOW}=== Test Suite: validate_published_item (unresolved SteamID) ===${NC}"
+
+    # Headless SteamCMD does not reliably write loginusers.vdf, so an
+    # unresolved SteamID must not fail the pre-check; the creator comparison is
+    # skipped while the app comparison still applies.
+    INPUT_ITEMID="1234567890"
+    INPUT_APPID="1158310"
+
+    MOCK_RESPONSE=""
+    MOCK_CURL_STATUS=0
+    curl() { printf '%s' "$MOCK_RESPONSE"; return "$MOCK_CURL_STATUS"; }
+
+    # A matching item passes even though the creator cannot be compared.
+    MOCK_RESPONSE='{"response":{"publishedfiledetails":[{"publishedfileid":"1234567890","creator":"76561198000000009","consumer_app_id":1158310}]},"result":1}'
+    (validate_published_item "") >/dev/null 2>&1
+    assert_exit_code "Unresolved SteamID skips the creator check" "0" "$?"
+
+    # The app check still applies without a SteamID.
+    MOCK_RESPONSE='{"response":{"publishedfiledetails":[{"publishedfileid":"1234567890","creator":"76561198000000009","consumer_app_id":12345}]},"result":1}'
+    (validate_published_item "") >/dev/null 2>&1
+    assert_exit_code "Unresolved SteamID still enforces the app check" "1" "$?"
+
+    unset -f curl
+}
+
 test_get_logged_in_steamid() {
     echo -e "\n${YELLOW}=== Test Suite: get_logged_in_steamid ===${NC}"
 
@@ -652,9 +678,12 @@ test_get_logged_in_steamid() {
     tmpdir=$(mktemp -d)
     STEAMCMD_HOME="${tmpdir}"
 
-    # No session file at all.
-    (get_logged_in_steamid) >/dev/null 2>&1
-    assert_exit_code "Missing loginusers.vdf rejected" "1" "$?"
+    # A missing session file is tolerated: headless SteamCMD does not reliably
+    # write it, so the function resolves to an empty SteamID instead of failing.
+    local missing_output
+    missing_output="$(get_logged_in_steamid)"
+    assert_exit_code "Missing loginusers.vdf tolerated" "0" "$?"
+    assert_eq "Missing loginusers.vdf yields no SteamID" "" "$missing_output"
 
     # Two accounts, the second flagged MostRecent.
     mkdir -p "${STEAMCMD_HOME}/Steam/config"
@@ -719,6 +748,7 @@ main() {
     test_exit_codes
     test_log_sanitization
     test_validate_published_item
+    test_validate_published_item_without_steamid
     test_get_logged_in_steamid
 
     echo ""
