@@ -104,6 +104,11 @@ load_entrypoint_functions() {
     sed -n '/^resolve_preview_file()/,/^}/p' "$ENTRYPOINT" >> "$tmpfile"
     sed -n '/^resolve_image_tooling()/,/^}/p' "$ENTRYPOINT" >> "$tmpfile"
     sed -n '/^downscale_preview_file()/,/^}/p' "$ENTRYPOINT" >> "$tmpfile"
+    sed -n '/^generate_totp_code()/,/^}/p' "$ENTRYPOINT" >> "$tmpfile"
+    sed -n '/^build_login_args()/,/^}/p' "$ENTRYPOINT" >> "$tmpfile"
+    sed -n '/^authenticate_steamcmd()/,/^}/p' "$ENTRYPOINT" >> "$tmpfile"
+    sed -n '/^get_logged_in_steamid()/,/^}/p' "$ENTRYPOINT" >> "$tmpfile"
+    sed -n '/^validate_published_item()/,/^}/p' "$ENTRYPOINT" >> "$tmpfile"
     sed -n '/^run_steamcmd()/,/^}/p' "$ENTRYPOINT" >> "$tmpfile"
     sed -n '/^wait_for_next_totp_window()/,/^}/p' "$ENTRYPOINT" >> "$tmpfile"
     source "$tmpfile"
@@ -583,6 +588,111 @@ test_log_sanitization() {
     assert_contains "Failure paths print both Steam logs" "$content" "for log_name in stderr.txt workshop_log.txt; do"
 }
 
+test_validate_published_item() {
+    echo -e "\n${YELLOW}=== Test Suite: validate_published_item ===${NC}"
+
+    # The pre-check queries the unauthenticated public API over curl or wget.
+    # Mock curl so the suite needs no network, and drive the response body.
+    local steamid="76561198000000001"
+    INPUT_ITEMID="1234567890"
+    INPUT_APPID="1158310"
+
+    MOCK_RESPONSE=""
+    MOCK_CURL_STATUS=0
+    curl() { printf '%s' "$MOCK_RESPONSE"; return "$MOCK_CURL_STATUS"; }
+
+    # A matching item passes.
+    MOCK_RESPONSE='{"response":{"publishedfiledetails":[{"publishedfileid":"1234567890","creator":"76561198000000001","consumer_app_id":1158310}]},"result":1}'
+    (validate_published_item "$steamid") >/dev/null 2>&1
+    assert_exit_code "Matching item, app, and creator accepted" "0" "$?"
+
+    # Whitespace inside the JSON must not defeat the checks.
+    MOCK_RESPONSE='{ "response": { "publishedfiledetails": [ { "publishedfileid" : "1234567890", "consumer_app_id" : 1158310, "creator" : "76561198000000001" } ] }, "result" : 1 }'
+    (validate_published_item "$steamid") >/dev/null 2>&1
+    assert_exit_code "Whitespace-tolerant JSON accepted" "0" "$?"
+
+    # result != 1 means Steam did not return the item.
+    MOCK_RESPONSE='{"response":{"publishedfiledetails":[]},"result":9}'
+    (validate_published_item "$steamid") >/dev/null 2>&1
+    assert_exit_code "Non-one result rejected" "1" "$?"
+
+    # A returned item must echo the requested publishedfileid.
+    MOCK_RESPONSE='{"response":{"publishedfiledetails":[{"publishedfileid":"999","creator":"76561198000000001","consumer_app_id":1158310}]},"result":1}'
+    (validate_published_item "$steamid") >/dev/null 2>&1
+    assert_exit_code "Mismatched item id rejected" "1" "$?"
+
+    # A record without a publishedfileid is treated as absent.
+    MOCK_RESPONSE='{"response":{"publishedfiledetails":[{"creator":"76561198000000001","consumer_app_id":1158310}]},"result":1}'
+    (validate_published_item "$steamid") >/dev/null 2>&1
+    assert_exit_code "Absent item rejected" "1" "$?"
+
+    # The item must belong to the requested app.
+    MOCK_RESPONSE='{"response":{"publishedfiledetails":[{"publishedfileid":"1234567890","creator":"76561198000000001","consumer_app_id":12345}]},"result":1}'
+    (validate_published_item "$steamid") >/dev/null 2>&1
+    assert_exit_code "Wrong app rejected" "1" "$?"
+
+    # The item must be credited to the logging-in account.
+    MOCK_RESPONSE='{"response":{"publishedfiledetails":[{"publishedfileid":"1234567890","creator":"76561198000000009","consumer_app_id":1158310}]},"result":1}'
+    (validate_published_item "$steamid") >/dev/null 2>&1
+    assert_exit_code "Wrong creator rejected" "1" "$?"
+
+    # A transport failure aborts the run rather than being mistaken for a pass.
+    MOCK_RESPONSE=""
+    MOCK_CURL_STATUS=22
+    (validate_published_item "$steamid") >/dev/null 2>&1
+    assert_exit_code "Query transport failure rejected" "1" "$?"
+
+    unset -f curl
+}
+
+test_get_logged_in_steamid() {
+    echo -e "\n${YELLOW}=== Test Suite: get_logged_in_steamid ===${NC}"
+
+    local tmpdir
+    tmpdir=$(mktemp -d)
+    STEAMCMD_HOME="${tmpdir}"
+
+    # No session file at all.
+    (get_logged_in_steamid) >/dev/null 2>&1
+    assert_exit_code "Missing loginusers.vdf rejected" "1" "$?"
+
+    # Two accounts, the second flagged MostRecent.
+    mkdir -p "${STEAMCMD_HOME}/Steam/config"
+    cat > "${STEAMCMD_HOME}/Steam/config/loginusers.vdf" << 'EOF'
+"users"
+{
+	"76561197960287930"
+	{
+		"AccountName"	"olduser"
+		"MostRecent"	"0"
+	}
+	"76561198000000001"
+	{
+		"AccountName"	"newuser"
+		"MostRecent"	"1"
+	}
+}
+EOF
+    local resolved
+    resolved="$(get_logged_in_steamid)"
+    assert_eq "MostRecent account selected" "76561198000000001" "$resolved"
+
+    # Without a MostRecent flag, the first identifier is used.
+    cat > "${STEAMCMD_HOME}/Steam/config/loginusers.vdf" << 'EOF'
+"users"
+{
+	"76561197960287930"
+	{
+		"AccountName"	"olduser"
+	}
+}
+EOF
+    resolved="$(get_logged_in_steamid)"
+    assert_eq "First account used as fallback" "76561197960287930" "$resolved"
+
+    rm -rf "$tmpdir"
+}
+
 # --- Main ---
 
 main() {
@@ -608,6 +718,8 @@ main() {
     test_no_container_execution
     test_exit_codes
     test_log_sanitization
+    test_validate_published_item
+    test_get_logged_in_steamid
 
     echo ""
     echo "========================================"

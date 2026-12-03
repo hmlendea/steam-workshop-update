@@ -7,7 +7,7 @@
 | [action.yml](../action.yml) | Action identity, composite steps, five user inputs, `INPUT_*` mapping, changenote default | Input changes propagate into entrypoint variables, examples, and configuration docs |
 | [scripts/install-steamcmd.sh](../scripts/install-steamcmd.sh) | 32-bit runtime check, SteamCMD download/bootstrap, helper download, `GITHUB_ENV` export | Client revision, download sources, architecture, and permissions |
 | [Dockerfile](../Dockerfile) | Local test image only; not used by GitHub Actions | Mirrors the installer for local verification |
-| [entrypoint.sh](../entrypoint.sh) | Credential checks, input validation, VDF heredoc, `run_steamcmd`, retry loop, exit/reporting paths | All production orchestration behaviour |
+| [entrypoint.sh](../entrypoint.sh) | Credential checks, input validation, VDF heredoc, pre-upload ownership/app check, `run_steamcmd`, retry loop, exit/reporting paths | All production orchestration behaviour |
 | [tests/test_entrypoint.sh](../tests/test_entrypoint.sh) | Unit suite over extracted functions and the real retry loop | Retry, validation, redaction, and layout regressions |
 | [tests/integration/](../tests/integration/) | Optional live-credential integration harness | Manual end-to-end verification |
 | [.github/FUNDING.yml](../.github/FUNDING.yml) | Funding metadata | Not loaded by the action; no upload effect |
@@ -23,15 +23,16 @@
 
 ## Source Anchors
 
-There is one function relevant to upload in the [entrypoint](../entrypoint.sh), `run_steamcmd`, alongside helpers `sanitize_output`, `log_sanitized_cmd`, `validate_input`, `resolve_preview_file`, `resolve_image_tooling`, and `downscale_preview_file`. The remainder executes at script top level, in this order:
+The [entrypoint](../entrypoint.sh) defines `run_steamcmd` for the upload, alongside `sanitize_output`, `log_sanitized_cmd`, `validate_input`, `resolve_preview_file`, `resolve_image_tooling`, and `downscale_preview_file`, and the pre-upload chain `generate_totp_code`, `build_login_args`, `authenticate_steamcmd`, `get_logged_in_steamid`, and `validate_published_item`. The remainder executes at script top level, in this order:
 1. Path and layout resolution.
 2. Username, password, and client-availability checks.
 3. Input validation, explicit icon validation, and content-path containment.
 4. Preview-image resolution and optional downscaling.
 5. VDF generation and printing.
 6. Function definitions.
-7. Counter initialisation and upload loop.
-8. Success exit or terminal diagnostics and failure exit.
+7. Authentication, SteamID resolution, and the pre-upload ownership/app check.
+8. Counter initialisation and upload loop.
+9. Success exit or terminal diagnostics and failure exit.
 
 [scripts/install-steamcmd.sh](../scripts/install-steamcmd.sh) owns client acquisition and exposes a `main` guard so its functions can be sourced. There are no namespaces, application packages, controllers, migrations, dependency lockfiles, or test-enforcing CI workflow files in the reviewed tracked tree.
 

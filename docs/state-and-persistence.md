@@ -10,6 +10,7 @@
 | Downscaled preview copy | Entrypoint writes; SteamCMD reads via descriptor | `${STEAMCMD_ROOT}/preview.<extension>`; overwritten per invocation, no explicit deletion |
 | Credential environment | Runner supplies; script/helper/client inherit | Process lifetime; host/process inspection remains a trust boundary |
 | Generated `STEAM_2FACODE` | Function writes; SteamCMD receives | Shell variable, overwritten on later seeded calls; not explicitly cleared |
+| `loginusers.vdf` | SteamCMD writes on login; `get_logged_in_steamid` reads | Under `${STEAMCMD_HOME}/Steam/config`; holds recorded account identifiers and session metadata |
 | Retry counters and success flag | Script only | In-memory invocation state; no resume record |
 | Steam client state and logs | External SteamCMD | Under `${STEAMCMD_HOME}`; exact files/retention depend on upstream client |
 | Published Workshop content | Steam service | Remote side effect survives local process/container termination |
@@ -23,6 +24,6 @@ The [script](../entrypoint.sh) has no `rm`, cleanup trap, or credential-file era
 
 ## Consistency And Recovery
 
-Descriptor generation is a direct overwrite, not an atomic replace. A write failure is not gated; an old file could remain when reusing a filesystem. Retrying preserves the descriptor but does not freeze its content directory. The script neither rolls back a partial remote operation nor queries whether a failed invocation actually published.
+Descriptor generation is a direct overwrite, not an atomic replace. A write failure is not gated; an old file could remain when reusing a filesystem. Retrying preserves the descriptor but does not freeze its content directory. The pre-upload item query is read-only and writes no local state. The script neither rolls back a partial remote operation nor queries whether a failed invocation actually published.
 
 Recovery is a new invocation with caller-provided content/configuration. It does not resume local counters or a known remote transaction. Protect against overlap using caller-level [concurrency controls](./concurrency-and-scheduling.md).

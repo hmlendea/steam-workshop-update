@@ -305,35 +305,154 @@ fi
 
 cat "${WORKSHOP_VDF}"
 
-# Define the command function
-run_steamcmd() {
-    local -a steamcmd_args=(
+# Generate the Steam Guard two-factor code when a seed is configured, exposing
+# it as STEAM_2FACODE. Returns one when the helper fails or emits a value that
+# cannot be a real code.
+generate_totp_code() {
+    STEAM_2FACODE=""
+
+    if [[ -z "${STEAM_2FASEED:-}" ]]; then
+        return 0
+    fi
+
+    export DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1
+
+    if ! STEAM_2FACODE=$("${STEAM_TOTP_BIN}" "${STEAM_2FASEED}"); then
+        echo "FATAL: Failed to generate the TOTP code" >&2
+        return 1
+    fi
+
+    # Validate TOTP code format (alphanumeric, 5-6 characters for Steam)
+    if ! [[ "${STEAM_2FACODE}" =~ ^[A-Za-z0-9]{5,6}$ ]]; then
+        echo "FATAL: Generated TOTP code has an invalid format." >&2
+        return 1
+    fi
+
+    echo "DEBUG: TOTP code validation passed"
+}
+
+# Populate STEAMCMD_LOGIN_ARGS with the client path, its options, and the login
+# arguments, including the two-factor code when one was generated.
+build_login_args() {
+    STEAMCMD_LOGIN_ARGS=(
         "${STEAMCMD_SH}"
         +@ShutdownOnFailedCommand 1
         +login "${STEAM_USERNAME}"
         "${STEAM_PASSWORD}"
     )
 
-    if [[ -z "${STEAM_2FASEED:-}" ]]; then
-        steamcmd_args+=(+workshop_build_item "${WORKSHOP_VDF}" +quit)
-    else
-        export DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1
+    if [[ -n "${STEAM_2FACODE:-}" ]]; then
+        STEAMCMD_LOGIN_ARGS+=("${STEAM_2FACODE}")
+    fi
+}
 
-        if ! STEAM_2FACODE=$("${STEAM_TOTP_BIN}" "${STEAM_2FASEED}"); then
-            echo "FATAL: Failed to generate the TOTP code" >&2
-            return 1
-        fi
+# Log in and quit, so the client writes the logging-in account's session state
+# before the ownership pre-check reads it.
+authenticate_steamcmd() {
+    generate_totp_code || return 1
+    build_login_args
 
-        # Validate TOTP code format (alphanumeric, 5-6 characters for Steam)
-        if ! [[ "${STEAM_2FACODE}" =~ ^[A-Za-z0-9]{5,6}$ ]]; then
-            echo "FATAL: Generated TOTP code has an invalid format." >&2
-            return 1
-        fi
+    local -a steamcmd_args=("${STEAMCMD_LOGIN_ARGS[@]}" +quit)
+    log_sanitized_cmd "${steamcmd_args[*]}"
+    HOME="${STEAMCMD_HOME}" "${steamcmd_args[@]}"
+}
 
-        echo "DEBUG: TOTP code validation passed"
-        steamcmd_args+=("${STEAM_2FACODE}" +workshop_build_item "${WORKSHOP_VDF}" +quit)
+# The client records the accounts it has logged in as under loginusers.vdf,
+# keyed by numeric SteamID. The ownership pre-check needs the ID of the account
+# that just authenticated.
+get_logged_in_steamid() {
+    local loginusers_file="${STEAMCMD_HOME}/Steam/config/loginusers.vdf"
+    local steamid
+
+    if [[ ! -f "${loginusers_file}" ]]; then
+        echo "FATAL: SteamCMD did not record the login at ${loginusers_file}." >&2
+        return 1
     fi
 
+    # Prefer the block flagged MostRecent, which is the account that just
+    # authenticated, and fall back to the first record in the file.
+    steamid="$(awk '
+        /^[[:space:]]*"[0-9]+"[[:space:]]*$/ {
+            line = $0
+            gsub(/[^0-9]/, "", line)
+            if (length(line) == 17) {
+                current = line
+                if (first == "") first = current
+            }
+            next
+        }
+        /"MostRecent"[[:space:]]*"1"/ && current != "" { recent = current }
+        END {
+            if (recent != "") print recent
+            else if (first != "") print first
+        }
+    ' "${loginusers_file}")"
+
+    if [[ ! "${steamid}" =~ ^[0-9]{17}$ ]]; then
+        echo "FATAL: Could not determine the SteamID of the logging-in account." >&2
+        return 1
+    fi
+
+    printf '%s\n' "${steamid}"
+}
+
+# Query ISteamRemoteStorage/GetPublishedFileDetails once, before any content is
+# sent, so that a wrong app or a wrong owner account fails as a clear
+# pre-upload error rather than an opaque client failure. The endpoint is
+# unauthenticated and returns the item's public metadata as JSON.
+validate_published_item() {
+    local steamid="$1"
+    local response
+
+    if command -v curl >/dev/null 2>&1; then
+        response="$(curl -fsS --max-time 15 -X POST \
+            --data-urlencode "itemcount=1" \
+            --data-urlencode "publishedfileids[0]=${INPUT_ITEMID}" \
+            "https://api.steampowered.com/ISteamRemoteStorage/GetPublishedFileDetails/v1/")" || {
+            echo "FATAL: Unable to query Steam Workshop item details before upload." >&2
+            return 1
+        }
+    elif command -v wget >/dev/null 2>&1; then
+        response="$(wget -qO- --post-data="itemcount=1&publishedfileids%5B0%5D=${INPUT_ITEMID}" \
+            "https://api.steampowered.com/ISteamRemoteStorage/GetPublishedFileDetails/v1/")" || {
+            echo "FATAL: Unable to query Steam Workshop item details before upload." >&2
+            return 1
+        }
+    else
+        echo "FATAL: curl or wget is required to check the Workshop item before upload." >&2
+        return 1
+    fi
+
+    if ! grep -qE '"result"[[:space:]]*:[[:space:]]*1[[:space:]]*[,}]' <<< "${response}"; then
+        echo "FATAL: Steam did not return a successful result for Workshop item ${INPUT_ITEMID}." >&2
+        return 1
+    fi
+
+    if ! grep -qE '"publishedfileid"[[:space:]]*:[[:space:]]*"'"${INPUT_ITEMID}"'"' <<< "${response}"; then
+        echo "FATAL: Workshop item ${INPUT_ITEMID} does not exist or is not visible to the API." >&2
+        return 1
+    fi
+
+    if ! grep -qE '"consumer_app_id"[[:space:]]*:[[:space:]]*'"${INPUT_APPID}"'[[:space:]]*[,}]' <<< "${response}"; then
+        echo "FATAL: Workshop item ${INPUT_ITEMID} does not belong to app ${INPUT_APPID}." >&2
+        return 1
+    fi
+
+    if ! grep -qE '"creator"[[:space:]]*:[[:space:]]*"'"${steamid}"'"' <<< "${response}"; then
+        echo "FATAL: Workshop item ${INPUT_ITEMID} is not owned by the logging-in Steam account." >&2
+        return 1
+    fi
+
+    echo "Workshop item ownership and app validation passed."
+}
+
+# Log in, then upload the descriptor and quit, so the client performs the upload
+# within a single invocation.
+run_steamcmd() {
+    generate_totp_code || return 1
+    build_login_args
+
+    local -a steamcmd_args=("${STEAMCMD_LOGIN_ARGS[@]}" +workshop_build_item "${WORKSHOP_VDF}" +quit)
     log_sanitized_cmd "${steamcmd_args[*]}"
     HOME="${STEAMCMD_HOME}" "${steamcmd_args[@]}"
 }
@@ -352,6 +471,44 @@ wait_for_next_totp_window() {
     echo "Waiting ${seconds_to_wait} seconds for the next two-factor authentication window..."
     sleep "${seconds_to_wait}"
 }
+
+# Authenticate once and validate the target item's owner and app before any
+# content is sent, so a wrong app or a wrong owner account fails as a clear
+# pre-upload error rather than an opaque client failure. The login shares the
+# upload's retry budget so a transient network failure does not abort the run.
+AUTH_ATTEMPTS_CURRENT=0
+IS_AUTHENTICATED=0
+
+while [[ ${AUTH_ATTEMPTS_CURRENT} -lt ${ATTEMPTS_MAX} ]]; do
+    AUTH_ATTEMPTS_CURRENT=$((AUTH_ATTEMPTS_CURRENT+1))
+    echo "Authenticating, attempt ${AUTH_ATTEMPTS_CURRENT} of ${ATTEMPTS_MAX}..."
+
+    if authenticate_steamcmd; then
+        IS_AUTHENTICATED=1
+        break
+    fi
+
+    echo "Authentication attempt ${AUTH_ATTEMPTS_CURRENT} failed."
+
+    if [[ ${AUTH_ATTEMPTS_CURRENT} -lt ${ATTEMPTS_MAX} ]]; then
+        if [[ -n "${STEAM_2FASEED:-}" ]]; then
+            wait_for_next_totp_window
+        else
+            sleep 2
+        fi
+    fi
+done
+
+if [[ ${IS_AUTHENTICATED} -ne 1 ]]; then
+    echo "FATAL: Failed to authenticate with Steam." >&2
+    exit 1
+fi
+
+LOGGED_IN_STEAMID="$(get_logged_in_steamid)" || exit 1
+
+if ! validate_published_item "${LOGGED_IN_STEAMID}"; then
+    exit 1
+fi
 
 # Attempt loop. The command is tested directly so that a failed attempt is
 # retried rather than aborting the script through errexit.
