@@ -9,7 +9,7 @@
 | VDF write failure | No status check or strict mode | Continues; client may see absent, partial, or old descriptor |
 | VDF print failure | No status check | Continues without descriptor log |
 | Helper failure before any login | `authenticate_steamcmd` returns one | Exits one before the pre-check and retry loop |
-| Unable to resolve the logging-in SteamID | `get_logged_in_steamid` returns one | Exits one before the pre-check |
+| Missing or unusable `loginusers.vdf` | `get_logged_in_steamid` returns zero with an empty result | Warns and skips creator validation; app validation still runs |
 | Item query transport failure | `validate_published_item` returns one | Exits one; no content sent |
 | Item missing, wrong app, or wrong creator | `validate_published_item` returns one | Exits one as a clear pre-upload error; no content sent |
 | Client nonzero | Generic retry path | No distinction between authentication, validation, upload, or transport failure |

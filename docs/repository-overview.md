@@ -16,7 +16,7 @@ It is a short-lived command orchestrator, not a web service, persistent daemon, 
 | Script to client | `authenticate_steamcmd`, `run_steamcmd` | SteamCMD | Login arguments and VDF pathname |
 | Script to helper | `generate_totp_code` | Downloaded `steam-totp` executable | Seed argument; stdout becomes code; status determines whether login runs |
 | Script to Valve API | `validate_published_item` | `ISteamRemoteStorage/GetPublishedFileDetails` | Item id in; `result`, `publishedfileid`, `consumer_app_id`, `creator` out |
-| Client to session state | SteamCMD | `${STEAMCMD_HOME}/Steam/config/loginusers.vdf` | `get_logged_in_steamid` reads the logging-in account's SteamID |
+| Client to session state | SteamCMD | `${STEAMCMD_HOME}/Steam/config/loginusers.vdf` | `get_logged_in_steamid` reads the logging-in account's SteamID when the file exists |
 | Client to Valve | SteamCMD | Steam services | External authentication/upload protocol; implementation not in this repository |
 | Script to runner | Entrypoint process | Calling job | stdout/stderr and exit status; no structured result |
 
@@ -26,6 +26,6 @@ Read the [implementation map](./repository-structure.md), [upload flow](./flows/
 
 ## Critical Current Behaviour
 
-Failures stop after three attempts because the loop counter is incremented correctly, the client command is tested as an `if` condition under `set -euo pipefail`, and [tests/test_entrypoint.sh](../tests/test_entrypoint.sh) asserts both the three-attempt budget and immediate success. Before any content is sent, the script logs in once and validates the target item's app and creator through `ISteamRemoteStorage/GetPublishedFileDetails`, so a wrong app or wrong owner account fails as a clear pre-upload error. The action runs natively rather than in a container, which is what allows the 32-bit client to reach Steam on GitHub's Ubuntu 26.04 runners. See [runner environment](./components/runner-environment.md).
+Failures stop after three attempts because the loop counter is incremented correctly, the client command is tested as an `if` condition under `set -euo pipefail`, and [tests/test_entrypoint.sh](../tests/test_entrypoint.sh) asserts both the three-attempt budget and immediate success. Before any content is sent, the script logs in once and validates the target item's app, and its creator when the client recorded the logging-in account, through `ISteamRemoteStorage/GetPublishedFileDetails`, so a wrong app, or a wrong owner account when resolvable, fails as a clear pre-upload error. A missing `loginusers.vdf` warns and skips the creator check instead of aborting. The action runs natively rather than in a container, which is what allows the 32-bit client to reach Steam on GitHub's Ubuntu 26.04 runners. See [runner environment](./components/runner-environment.md).
 
 Reviewed against repository sources on 2026-11-16. External binary internals and a live Workshop update were not verified.

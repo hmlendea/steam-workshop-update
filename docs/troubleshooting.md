@@ -18,7 +18,7 @@
 | `FATAL: Workshop item ... does not belong to app` | The item's `consumer_app_id` differs from the `appid` input | Confirm the item belongs to the configured app |
 | `FATAL: Workshop item ... is not owned by the logging-in Steam account` | The item's `creator` differs from the logging-in account's SteamID | Sign in as the item's creator, or confirm the correct credentials and seed |
 | `FATAL: Unable to query Steam Workshop item details` | `curl`/`wget` missing or the metadata request failed | Confirm `curl` or `wget` is available and the runner can reach `api.steampowered.com` |
-| `FATAL: Could not determine the SteamID of the logging-in account` | `loginusers.vdf` missing or holds no 17-digit identifier | Confirm the authentication step succeeded and the client wrote its session state |
+| `FATAL: Could not determine the SteamID of the logging-in account` (older revisions) | Superseded: a missing `loginusers.vdf` no longer aborts the run | Update to a revision that warns and skips only the creator check |
 | Install fails fetching client/helper | Install-time network or provenance dependency | Inspect the download URL, CDN access, and GitHub Releases access |
 | Local Docker run immediately exits one | No credentials supplied | Treat as validation smoke check, not failed upload integration |
 | Step succeeds but remote state is unexpected | Success is client zero status only | Independently inspect intended Workshop item/content |

@@ -12,14 +12,15 @@ A resolved preview image is downscaled with ImageMagick when either dimension ex
 
 ## Preconditions
 
-The workflow must prepare the complete directory before calling the action. The action verifies, before any content is sent, that the item exists, belongs to the requested app, and is credited to the logging-in account, by querying `ISteamRemoteStorage/GetPublishedFileDetails` once. Steam account upload permission, item compatibility beyond app and creator, network access, and acceptable authentication remain required by the external service but are not otherwise checked independently. Supplying a seed switches authentication modes; omitting it is not a guarantee that Steam will permit password-only login.
+The workflow must prepare the complete directory before calling the action. The action verifies, before any content is sent, that the item exists and belongs to the requested app, by querying `ISteamRemoteStorage/GetPublishedFileDetails` once. When the client recorded the logging-in account in `loginusers.vdf`, the item's creator must also match that account; a headless client may omit the file, in which case the creator check is skipped and only the app is validated. Steam account upload permission, item compatibility beyond app and creator, network access, and acceptable authentication remain required by the external service but are not otherwise checked independently. Supplying a seed switches authentication modes; omitting it is not a guarantee that Steam will permit password-only login.
 
 ## Observable Outcomes
 
 - Missing credentials: fatal message naming the missing variable; status one.
-- Item, app, or creator mismatch: fatal pre-upload message before any content is sent; status one.
+- Item or app mismatch: fatal pre-upload message before any content is sent; status one.
+- Creator mismatch, when the logging-in SteamID resolved: fatal pre-upload message before any content is sent; status one.
 - Upload path: printed descriptor, attempt messages, and inherited external-tool output.
-- Client status zero: step waits a 30-second post-upload cooldown, then succeeds; the item is confirmed to exist and to match app and creator, but the uploaded bytes are not verified.
+- Client status zero: step waits a 30-second post-upload cooldown, then succeeds; the item is confirmed to exist and to match the app, and to match the creator when the SteamID resolved, but the uploaded bytes are not verified.
 - Repeated failures: up to three attempts, then log dumping and status two.
 - Terminal failure, when reached: client log dumping and status two.
 

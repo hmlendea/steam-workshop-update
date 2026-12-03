@@ -6,9 +6,9 @@
 2. GitHub Actions runs the install step, which downloads and bootstraps SteamCMD and the `steam-totp` helper under `${STEAMCMD_ROOT}`.
 3. The [script](../../entrypoint.sh) checks username, then password, then validates the inputs, an explicit preview image and the content path.
 4. It resolves the preview image, downscales it if either dimension exceeds 512 pixels, then expands the input strings and the workspace prefix into `${STEAMCMD_ROOT}/workshop.vdf`, adding `previewfile` only when a preview image resolves, and prints that file.
-5. `authenticate_steamcmd` logs in and quits so the client writes the account's session state ([password-only or seeded authentication](./authentication.md)).
-6. `get_logged_in_steamid` reads the logging-in account's SteamID from the client's `loginusers.vdf`.
-7. `validate_published_item` queries `ISteamRemoteStorage/GetPublishedFileDetails` once and fails as a clear pre-upload error unless the result is one and the item's `consumer_app_id` and `creator` match the requested app and the logging-in account.
+5. `authenticate_steamcmd` logs in and quits so the client writes the account's session state where it can ([password-only or seeded authentication](./authentication.md)).
+6. `get_logged_in_steamid` reads the logging-in account's SteamID from the client's `loginusers.vdf` when SteamCMD wrote it; a missing or unusable file yields an empty value and a warning instead of a fatal error.
+7. `validate_published_item` queries `ISteamRemoteStorage/GetPublishedFileDetails` once and fails as a clear pre-upload error unless the result is one and the item's `consumer_app_id` matches the requested app. When a SteamID resolved, the item's `creator` must also match the logging-in account; otherwise that comparison is skipped.
 8. `run_steamcmd` chooses [password-only or seeded authentication](./authentication.md) and sends login, `workshop_build_item`, and quit commands in one invocation. The client reads the descriptor and content, interacts with Steam, and returns a status.
 9. Status zero sets the local success flag and breaks the loop.
 10. After a successful upload the script waits a fixed 30-second cooldown, then exits zero. The runner observes process success; the action publishes no output value.
@@ -30,10 +30,10 @@ sequenceDiagram
     E->>S: login +quit
     S->>V: Authentication
     V-->>S: Session state
-    S-->>E: loginusers.vdf written
+    S-->>E: loginusers.vdf written (not guaranteed headless)
     E->>A: GetPublishedFileDetails(itemid)
     A-->>E: result, consumer_app_id, creator
-    E->>E: Fail unless result==1, app and creator match
+    E->>E: Fail unless result==1 and app matches; creator checked when resolved
     E->>S: login and workshop_build_item(VDF)
     S->>V: Content upload
     V-->>S: External service result

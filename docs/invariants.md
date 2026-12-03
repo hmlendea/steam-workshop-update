@@ -10,8 +10,9 @@
 | Credentials are absent from intentionally generated VDF fields | Five-field heredoc | Descriptor disclosure assumptions; caller values can still contain sensitive text |
 | `previewfile` appears only when a preview image resolves | Conditional heredoc in [entrypoint](../entrypoint.sh) | Client descriptor compatibility; no field is emitted otherwise |
 | A resolved preview never exceeds 512 pixels per dimension | `downscale_preview_file` in [entrypoint](../entrypoint.sh) | Workshop preview compatibility; oversized images are downscaled rather than rejected |
-| The logging-in account's SteamID is read from the client's `loginusers.vdf` | `get_logged_in_steamid` prefers the `MostRecent` record in [entrypoint](../entrypoint.sh) | The pre-check compares the item's creator to the authenticated account |
-| Item app and creator match before any content is sent | `validate_published_item` queries `ISteamRemoteStorage/GetPublishedFileDetails` once in [entrypoint](../entrypoint.sh) | A wrong app or wrong owner account fails as a clear pre-upload error instead of an opaque client failure |
+| The logging-in account's SteamID is read from the client's `loginusers.vdf` when the client wrote it | `get_logged_in_steamid` prefers the `MostRecent` record in [entrypoint](../entrypoint.sh) and yields an empty value otherwise | A headless client that omits the file does not fail the run |
+| Item app always matches before any content is sent | `validate_published_item` queries `ISteamRemoteStorage/GetPublishedFileDetails` once in [entrypoint](../entrypoint.sh) | A wrong app fails as a clear pre-upload error instead of an opaque client failure |
+| Item creator matches the logging-in account when that account resolved | `validate_published_item` compares `creator` only for a nonempty SteamID | A wrong owner account still fails clearly; an unresolved SteamID degrades to app-only validation |
 | Nonempty seed requires a valid helper result before client call | `generate_totp_code` early return | Authentication flow and secret handling |
 | Pre-upload authentication shares the upload retry budget | `AUTH_ATTEMPTS_CURRENT` loop bounded by `ATTEMPTS_MAX` | A transient login failure is retried rather than aborting the run |
 | Every seeded invocation regenerates its code | Helper call inside the login builders | Retry behaviour and time assumptions |
@@ -25,7 +26,7 @@
 | Desired Property | Current Limitation |
 |---|---|
 | Valid descriptor content | No VDF escaping for quotes or newlines |
-| Item exists, targets the requested app, and belongs to the logging-in account | Pre-check compares only `result`, `consumer_app_id`, and `creator`; it does not confirm upload rights, item visibility, or uploaded bytes |
+| Item exists, targets the requested app, and belongs to the logging-in account | Pre-check compares only `result`, `consumer_app_id`, and, when the SteamID resolves, `creator`; it does not confirm upload rights, item visibility, or uploaded bytes |
 | Exactly one publication | Full command repeated; no reconciliation or idempotency token |
 | No overlapping updates | No lock; caller must serialize |
 | No secret disclosure | `sanitize_output` redacts known credential values in wrapper output; command arguments and external output remain a boundary |

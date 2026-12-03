@@ -10,7 +10,7 @@
 | Downscaled preview copy | Entrypoint writes; SteamCMD reads via descriptor | `${STEAMCMD_ROOT}/preview.<extension>`; overwritten per invocation, no explicit deletion |
 | Credential environment | Runner supplies; script/helper/client inherit | Process lifetime; host/process inspection remains a trust boundary |
 | Generated `STEAM_2FACODE` | Function writes; SteamCMD receives | Shell variable, overwritten on later seeded calls; not explicitly cleared |
-| `loginusers.vdf` | SteamCMD writes on login; `get_logged_in_steamid` reads | Under `${STEAMCMD_HOME}/Steam/config`; holds recorded account identifiers and session metadata |
+| `loginusers.vdf` | SteamCMD writes on login when it records the session; `get_logged_in_steamid` reads it | Under `${STEAMCMD_HOME}/Steam/config`; holds recorded account identifiers and session metadata, and may be absent on a headless client |
 | Retry counters and success flag | Script only | In-memory invocation state; no resume record |
 | Steam client state and logs | External SteamCMD | Under `${STEAMCMD_HOME}`; exact files/retention depend on upstream client |
 | Published Workshop content | Steam service | Remote side effect survives local process/container termination |

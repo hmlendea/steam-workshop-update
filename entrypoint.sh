@@ -347,7 +347,7 @@ build_login_args() {
 }
 
 # Log in and quit, so the client writes the logging-in account's session state
-# before the ownership pre-check reads it.
+# where it can, before the pre-check reads it.
 authenticate_steamcmd() {
     generate_totp_code || return 1
     build_login_args
@@ -359,14 +359,15 @@ authenticate_steamcmd() {
 
 # The client records the accounts it has logged in as under loginusers.vdf,
 # keyed by numeric SteamID. The ownership pre-check needs the ID of the account
-# that just authenticated.
+# that just authenticated, but headless SteamCMD does not reliably persist that
+# file, so its absence is not treated as a failure: this function resolves to an
+# empty SteamID and the caller skips the creator comparison in that case.
 get_logged_in_steamid() {
     local loginusers_file="${STEAMCMD_HOME}/Steam/config/loginusers.vdf"
     local steamid
 
     if [[ ! -f "${loginusers_file}" ]]; then
-        echo "FATAL: SteamCMD did not record the login at ${loginusers_file}." >&2
-        return 1
+        return 0
     fi
 
     # Prefer the block flagged MostRecent, which is the account that just
@@ -388,18 +389,19 @@ get_logged_in_steamid() {
         }
     ' "${loginusers_file}")"
 
-    if [[ ! "${steamid}" =~ ^[0-9]{17}$ ]]; then
-        echo "FATAL: Could not determine the SteamID of the logging-in account." >&2
-        return 1
+    if [[ "${steamid}" =~ ^[0-9]{17}$ ]]; then
+        printf '%s\n' "${steamid}"
     fi
 
-    printf '%s\n' "${steamid}"
+    return 0
 }
 
 # Query ISteamRemoteStorage/GetPublishedFileDetails once, before any content is
 # sent, so that a wrong app or a wrong owner account fails as a clear
 # pre-upload error rather than an opaque client failure. The endpoint is
-# unauthenticated and returns the item's public metadata as JSON.
+# unauthenticated and returns the item's public metadata as JSON. The creator
+# comparison is skipped when the SteamID could not be resolved, because a
+# headless client does not reliably record it.
 validate_published_item() {
     local steamid="$1"
     local response
@@ -438,12 +440,16 @@ validate_published_item() {
         return 1
     fi
 
-    if ! grep -qE '"creator"[[:space:]]*:[[:space:]]*"'"${steamid}"'"' <<< "${response}"; then
+    if [[ -n "${steamid}" ]] && ! grep -qE '"creator"[[:space:]]*:[[:space:]]*"'"${steamid}"'"' <<< "${response}"; then
         echo "FATAL: Workshop item ${INPUT_ITEMID} is not owned by the logging-in Steam account." >&2
         return 1
     fi
 
-    echo "Workshop item ownership and app validation passed."
+    if [[ -n "${steamid}" ]]; then
+        echo "Workshop item ownership and app validation passed."
+    else
+        echo "Workshop item app validation passed; creator validation was unavailable."
+    fi
 }
 
 # Log in, then upload the descriptor and quit, so the client performs the upload
@@ -504,7 +510,11 @@ if [[ ${IS_AUTHENTICATED} -ne 1 ]]; then
     exit 1
 fi
 
-LOGGED_IN_STEAMID="$(get_logged_in_steamid)" || exit 1
+LOGGED_IN_STEAMID="$(get_logged_in_steamid)"
+
+if [[ -z "${LOGGED_IN_STEAMID}" ]]; then
+    echo "WARNING: Could not resolve the logging-in SteamID; skipping the creator check." >&2
+fi
 
 if ! validate_published_item "${LOGGED_IN_STEAMID}"; then
     exit 1
