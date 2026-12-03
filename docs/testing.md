@@ -28,7 +28,7 @@ No Docker build, real helper execution, Steam authentication, or upload was atte
 | Preview sizing | Oversized landscape, square, and portrait; within-limit; exact-limit; unreadable file; absent ImageMagick | Bounding box, aspect ratio, no enlargement, dedicated copy under `${STEAMCMD_ROOT}`, fatal exit on unreadable input |
 | File failures | Unwritable target, missing content, old descriptor | Intended stop/continue behaviour; no accidental stale upload |
 | Authentication | No seed, valid helper result, helper nonzero, empty helper output | Argument boundaries, client gating, status propagation |
-| Pre-upload check | `result` zero/one, item absent, app mismatch, creator mismatch, unresolved SteamID, query transport failure | Exit one before the loop on item/app/creator/transport failures; unresolved SteamID proceeds with app-only validation |
+| Pre-upload check | `result` zero/one, item absent, unlisted metadata, app mismatch, creator mismatch, unresolved SteamID, query transport failure | Exit one before the loop on item/app/creator/transport failures when metadata exists; unlisted metadata proceeds with a warning |
 | Retries | All fail, first succeeds, later succeeds | Exact call count, finite budget, delay policy, seeded window alignment, no extra publication after success |
 | Ambient state | `ATTEMPTS` set in the environment | Retry budget must not depend on unrelated environment |
 | Diagnostics | Missing/large/sensitive logs | Final status, bounded output, redaction policy |

@@ -25,7 +25,7 @@ This is a schematic showing variable positions, not literal generated content. B
 | `previewfile` | Absolute-looking path to the resolved, dimension-limited preview image | File exists; the field appears only when an explicit icon or a recognised filename applies |
 | `changenote` | Update text, including optional Workshop markup | Literal VDF insertion remains valid |
 
-These assumptions are delegated, not checked. The pre-upload check confirms that the item exists, belongs to the requested app, and, when the logging-in SteamID resolved, is credited to the logging-in account, but does not confirm that the account holds upload rights or that the app accepts new content. No entity database or relationship resolver ensures that the app, account, and item otherwise match.
+These assumptions are delegated, not checked. The pre-upload check confirms, when the API exposes the item, that it exists, belongs to the requested app, and, when the logging-in SteamID also resolved, is credited to the logging-in account, but does not confirm that the account holds upload rights or that the app accepts new content. An item the API exposes only by id is not evaluated. No entity database or relationship resolver ensures that the app, account, and item otherwise match.
 
 ## Pre-Upload Item Details
 
@@ -33,10 +33,10 @@ Before any content is sent, `validate_published_item` posts `itemcount=1` and `p
 
 | Field | Consumed As | Pre-Check Assertion |
 |---|---|---|
-| `result` | Success flag of the request | Must be one, or the item was not returned |
+| `result` | Success flag of the request | Must be one, or the request was not answered |
 | `publishedfileid` | Echoed item identifier | Must equal the requested item, confirming the item resolved |
-| `consumer_app_id` | Owning application | Must equal the requested app |
-| `creator` | Authoring account SteamID | Must equal the logging-in account's SteamID from `loginusers.vdf`, when that file supplied one |
+| `consumer_app_id` | Owning application | When present, must equal the requested app |
+| `creator` | Authoring account SteamID | When present and a SteamID resolved, must equal the logging-in account |
 
 ## Other Data
 

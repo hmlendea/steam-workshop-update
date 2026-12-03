@@ -15,7 +15,8 @@
 | `FATAL: Input path ...` | Content path missing or outside the workspace | Confirm the workspace checkout and relative directory |
 | Upload permission failure | App/item/account assumptions delegated to Steam | Verify target ownership and authorization outside action |
 | `FATAL: Workshop item ... does not exist` | The pre-check's `GetPublishedFileDetails` query returned no matching `publishedfileid` | Confirm the item ID is correct and the item is public |
-| `FATAL: Workshop item ... does not belong to app` | The item's `consumer_app_id` differs from the `appid` input | Confirm the item belongs to the configured app |
+| `FATAL: Workshop item ... does not belong to app` | The item's public `consumer_app_id` differs from the `appid` input | Confirm the item belongs to the configured app |
+| `WARNING: Steam returned no public metadata for Workshop item ...` | The item is unlisted or private, so the API exposes only its id and no app or creator | Expected for hidden items; confirm ownership and app outside the action, or make the item public |
 | `FATAL: Workshop item ... is not owned by the logging-in Steam account` | The item's `creator` differs from the logging-in account's SteamID | Sign in as the item's creator, or confirm the correct credentials and seed |
 | `FATAL: Unable to query Steam Workshop item details` | `curl`/`wget` missing or the metadata request failed | Confirm `curl` or `wget` is available and the runner can reach `api.steampowered.com` |
 | `FATAL: Could not determine the SteamID of the logging-in account` (older revisions) | Superseded: a missing `loginusers.vdf` no longer aborts the run | Update to a revision that warns and skips only the creator check |

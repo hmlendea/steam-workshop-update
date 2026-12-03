@@ -11,7 +11,8 @@
 | Helper failure before any login | `authenticate_steamcmd` returns one | Exits one before the pre-check and retry loop |
 | Missing or unusable `loginusers.vdf` | `get_logged_in_steamid` returns zero with an empty result | Warns and skips creator validation; app validation still runs |
 | Item query transport failure | `validate_published_item` returns one | Exits one; no content sent |
-| Item missing, wrong app, or wrong creator | `validate_published_item` returns one | Exits one as a clear pre-upload error; no content sent |
+| Item missing, wrong app, or wrong creator when metadata is available | `validate_published_item` returns one | Exits one as a clear pre-upload error; no content sent |
+| Public item metadata unavailable | Per-item API result has no app metadata | Warns and proceeds; SteamCMD remains the authority for upload permission and item compatibility |
 | Client nonzero | Generic retry path | No distinction between authentication, validation, upload, or transport failure |
 | Client/helper hangs | No timeout | Attempt blocks until external interruption |
 | Missing terminal log files | `cat` reports errors | Explicit final exit remains two |
