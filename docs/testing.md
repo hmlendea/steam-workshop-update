@@ -12,7 +12,7 @@ A local container run without credentials tests only early validation, not authe
 
 On 2026-11-16:
 - `bash -n entrypoint.sh` and `bash -n scripts/install-steamcmd.sh` passed syntax validation.
-- `bash tests/test_entrypoint.sh` passed all 70 assertions, including the extracted retry loop producing exactly three attempts on persistent failure and one on immediate success, the TOTP window wait for seeded retries, the fixed delay without a seed, plus the preview-image resolver, explicit-icon validation, and the downscaling suites.
+- `bash tests/test_entrypoint.sh` passed all 81 assertions, including the extracted retry loop producing exactly three attempts on persistent failure and one on immediate success, the TOTP window wait for seeded retries, the fixed delay without a seed, the pre-upload ownership/app check, the `loginusers.vdf` SteamID resolution, plus the preview-image resolver, explicit-icon validation, and the downscaling suites.
 
 The suite covers local control flow only; it does not observe real client statuses, VDF contents on disk, executable availability, or remote effects.
 
@@ -28,6 +28,7 @@ No Docker build, real helper execution, Steam authentication, or upload was atte
 | Preview sizing | Oversized landscape, square, and portrait; within-limit; exact-limit; unreadable file; absent ImageMagick | Bounding box, aspect ratio, no enlargement, dedicated copy under `${STEAMCMD_ROOT}`, fatal exit on unreadable input |
 | File failures | Unwritable target, missing content, old descriptor | Intended stop/continue behaviour; no accidental stale upload |
 | Authentication | No seed, valid helper result, helper nonzero, empty helper output | Argument boundaries, client gating, status propagation |
+| Pre-upload check | `result` zero/one, item absent, app mismatch, creator mismatch, query transport failure | Exit one before the loop; matching app and creator proceed |
 | Retries | All fail, first succeeds, later succeeds | Exact call count, finite budget, delay policy, seeded window alignment, no extra publication after success |
 | Ambient state | `ATTEMPTS` set in the environment | Retry budget must not depend on unrelated environment |
 | Diagnostics | Missing/large/sensitive logs | Final status, bounded output, redaction policy |

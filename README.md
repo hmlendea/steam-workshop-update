@@ -46,6 +46,7 @@ A composite GitHub Action that installs Valve's SteamCMD client natively on the 
 ## ✨ Capabilities
 
 - Updates an existing Steam Workshop item with new content
+- Checks the target item's app and creator before uploading, failing early on a mismatch
 - Supports Steam Guard two-factor authentication via a standard TOTP seed
 - Retries a failed upload up to three attempts before failing the step
 - Validates inputs and rejects paths outside the workflow workspace
@@ -81,7 +82,7 @@ The workflow must prepare the content directory, supply the credentials as secre
 - A successful step reflects a zero SteamCMD exit status; the published item is not verified independently.
 - SteamCMD is downloaded from the Steam CDN at install time without a pinned version or checksum.
 - A hung SteamCMD client can stall the step, so a caller-level job timeout remains necessary.
-- Steam account permissions, item ownership, and network access are required but not checked by the action.
+- Steam account upload permissions and network access are required but not checked by the action; only the item's app and creator are verified before upload.
 
 ## 📦 Installation
 
@@ -266,7 +267,7 @@ See the [Code of Conduct](./CODE_OF_CONDUCT.md) for the standards of conduct exp
 
 ## 🔒 Security
 
-Steam Workshop Update delegates authentication and publication to SteamCMD, downloads its client and helper over HTTPS at install time, and redacts credentials from the output it prints.
+Steam Workshop Update delegates authentication and publication to SteamCMD, downloads its client and helper over HTTPS at install time, verifies the target item's app and creator against Steam's public Web API before uploading, and redacts credentials from the output it prints.
 
 For information on reporting security vulnerabilities, see the [Security Policy](./SECURITY.md).
 

@@ -6,10 +6,12 @@
 2. GitHub Actions runs the install step, which downloads and bootstraps SteamCMD and the `steam-totp` helper under `${STEAMCMD_ROOT}`.
 3. The [script](../../entrypoint.sh) checks username, then password, then validates the inputs, an explicit preview image and the content path.
 4. It resolves the preview image, downscales it if either dimension exceeds 512 pixels, then expands the input strings and the workspace prefix into `${STEAMCMD_ROOT}/workshop.vdf`, adding `previewfile` only when a preview image resolves, and prints that file.
-5. `run_steamcmd` chooses [password-only or seeded authentication](./authentication.md).
-6. SteamCMD receives login, `workshop_build_item`, and quit commands in one invocation. The client reads the descriptor and content, interacts with Steam, and returns a status.
-7. Status zero sets the local success flag and breaks the loop.
-8. After a successful upload the script waits a fixed 30-second cooldown, then exits zero. The runner observes process success; the action publishes no output value.
+5. `authenticate_steamcmd` logs in and quits so the client writes the account's session state ([password-only or seeded authentication](./authentication.md)).
+6. `get_logged_in_steamid` reads the logging-in account's SteamID from the client's `loginusers.vdf`.
+7. `validate_published_item` queries `ISteamRemoteStorage/GetPublishedFileDetails` once and fails as a clear pre-upload error unless the result is one and the item's `consumer_app_id` and `creator` match the requested app and the logging-in account.
+8. `run_steamcmd` chooses [password-only or seeded authentication](./authentication.md) and sends login, `workshop_build_item`, and quit commands in one invocation. The client reads the descriptor and content, interacts with Steam, and returns a status.
+9. Status zero sets the local success flag and breaks the loop.
+10. After a successful upload the script waits a fixed 30-second cooldown, then exits zero. The runner observes process success; the action publishes no output value.
 
 ```mermaid
 sequenceDiagram
@@ -17,6 +19,7 @@ sequenceDiagram
     participant E as Entrypoint
     participant T as Optional TOTP helper
     participant S as SteamCMD
+    participant A as Steam Web API
     participant V as Valve
     W->>E: Inputs, environment, workspace content
     E->>E: Check credentials and inputs; write and print VDF
@@ -24,8 +27,15 @@ sequenceDiagram
         E->>T: Seed argument
         T-->>E: Code on stdout and status
     end
-    E->>S: Login and workshop_build_item(VDF)
-    S->>V: Authentication and content upload
+    E->>S: login +quit
+    S->>V: Authentication
+    V-->>S: Session state
+    S-->>E: loginusers.vdf written
+    E->>A: GetPublishedFileDetails(itemid)
+    A-->>E: result, consumer_app_id, creator
+    E->>E: Fail unless result==1, app and creator match
+    E->>S: login and workshop_build_item(VDF)
+    S->>V: Content upload
     V-->>S: External service result
     S-->>E: Process status
     E-->>W: Exit status and inherited logs
@@ -34,6 +44,8 @@ sequenceDiagram
 ## Alternate Paths And Preserved State
 
 A helper failure skips SteamCMD and enters the same retry path as a client failure. Each retry uses the same descriptor and content path, but SteamCMD reads the content again; the action makes no immutable content snapshot.
+
+A wrong app, a nonexistent item, or an item owned by another account fails the pre-check before the retry loop, so no content is sent and no attempt is made. The pre-check queries the public API once; it cannot confirm that the account holds upload rights, only that it is the item's creator.
 
 A nonzero client status does not establish that no remote side effect occurred. A connection could fail after remote acceptance; retrying is therefore not an exactly-once transaction. The action does not reconcile the remote result.
 

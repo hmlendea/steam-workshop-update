@@ -10,8 +10,11 @@
 | Credentials are absent from intentionally generated VDF fields | Five-field heredoc | Descriptor disclosure assumptions; caller values can still contain sensitive text |
 | `previewfile` appears only when a preview image resolves | Conditional heredoc in [entrypoint](../entrypoint.sh) | Client descriptor compatibility; no field is emitted otherwise |
 | A resolved preview never exceeds 512 pixels per dimension | `downscale_preview_file` in [entrypoint](../entrypoint.sh) | Workshop preview compatibility; oversized images are downscaled rather than rejected |
-| Nonempty seed requires a valid helper result before client call | `run_steamcmd` early return | Authentication flow and secret handling |
-| Every seeded invocation regenerates its code | Helper call inside function | Retry behaviour and time assumptions |
+| The logging-in account's SteamID is read from the client's `loginusers.vdf` | `get_logged_in_steamid` prefers the `MostRecent` record in [entrypoint](../entrypoint.sh) | The pre-check compares the item's creator to the authenticated account |
+| Item app and creator match before any content is sent | `validate_published_item` queries `ISteamRemoteStorage/GetPublishedFileDetails` once in [entrypoint](../entrypoint.sh) | A wrong app or wrong owner account fails as a clear pre-upload error instead of an opaque client failure |
+| Nonempty seed requires a valid helper result before client call | `generate_totp_code` early return | Authentication flow and secret handling |
+| Pre-upload authentication shares the upload retry budget | `AUTH_ATTEMPTS_CURRENT` loop bounded by `ATTEMPTS_MAX` | A transient login failure is retried rather than aborting the run |
+| Every seeded invocation regenerates its code | Helper call inside the login builders | Retry behaviour and time assumptions |
 | A seeded retry waits until the next 30-second code window plus a skew margin | `wait_for_next_totp_window` in [entrypoint](../entrypoint.sh) | A retry never re-presents a code Steam already rejected |
 | Client zero status ends the loop successfully | `if run_steamcmd` check and success flag | GitHub step success |
 | Failures stop after three attempts | Loop counter tested by [tests/test_entrypoint.sh](../tests/test_entrypoint.sh) | Job duration and output volume |
@@ -22,6 +25,7 @@
 | Desired Property | Current Limitation |
 |---|---|
 | Valid descriptor content | No VDF escaping for quotes or newlines |
+| Item exists, targets the requested app, and belongs to the logging-in account | Pre-check compares only `result`, `consumer_app_id`, and `creator`; it does not confirm upload rights, item visibility, or uploaded bytes |
 | Exactly one publication | Full command repeated; no reconciliation or idempotency token |
 | No overlapping updates | No lock; caller must serialize |
 | No secret disclosure | `sanitize_output` redacts known credential values in wrapper output; command arguments and external output remain a boundary |

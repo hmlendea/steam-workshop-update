@@ -8,18 +8,20 @@
 | Empty password | Fatal stdout message, exit one | No VDF/helper/client work |
 | VDF write failure | No status check or strict mode | Continues; client may see absent, partial, or old descriptor |
 | VDF print failure | No status check | Continues without descriptor log |
-| Helper nonzero | `run_steamcmd` returns one | Client skipped; generic retry |
-| Helper zero with bad/empty stdout | No validation | Bad code reaches login |
+| Helper failure before any login | `authenticate_steamcmd` returns one | Exits one before the pre-check and retry loop |
+| Unable to resolve the logging-in SteamID | `get_logged_in_steamid` returns one | Exits one before the pre-check |
+| Item query transport failure | `validate_published_item` returns one | Exits one; no content sent |
+| Item missing, wrong app, or wrong creator | `validate_published_item` returns one | Exits one as a clear pre-upload error; no content sent |
 | Client nonzero | Generic retry path | No distinction between authentication, validation, upload, or transport failure |
 | Client/helper hangs | No timeout | Attempt blocks until external interruption |
 | Missing terminal log files | `cat` reports errors | Explicit final exit remains two |
-| Persistent failures | Broken counter normally remains one | Repeats until success/cancellation |
+| Persistent failures | Loop bounded by `ATTEMPTS_MAX` | Exits two after three attempts |
 
 ## Status Propagation
 
-The function returns SteamCMD's status when it invokes the client. The loop immediately tests `$?`; all nonzero statuses are collapsed into the same action. A helper failure is collapsed to one rather than preserving its exact status. The final application status is zero on observed client success or two if the loop ends without success.
+The function returns SteamCMD's status when it invokes the client. The loop immediately tests `$?`; all nonzero statuses are collapsed into the same action. A helper failure or a pre-check failure aborts the run before the loop rather than entering the retry path. The final application status is zero on observed client success, one on a pre-upload failure, or two if the loop ends without success.
 
-There is no `set -euo pipefail`, exception framework, trap, error object, rollback, cleanup hook, or remote reconciliation. Enabling strict mode mechanically could change intended status inspection and unset-variable behaviour; treat it as a tested control-flow change, not cosmetic style.
+`set -euo pipefail` is enabled. There is no exception framework, trap, error object, rollback, cleanup hook, or remote reconciliation.
 
 ## Recovery
 

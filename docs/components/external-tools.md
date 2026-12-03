@@ -21,6 +21,10 @@ When `STEAM_2FASEED` is nonempty, the script exports `DOTNET_SYSTEM_GLOBALIZATIO
 
 The [installer](../../scripts/install-steamcmd.sh) downloads release `v1.0.1`, Linux x64, alongside the client. The [README](../../README.md) describes a standard TOTP seed, not a Steam Guard base64 secret. This investigation did not inspect the helper implementation or verify seed compatibility; do not derive further cryptographic guarantees from its name.
 
+## Steam Web API
+
+After a successful login and before any upload attempt, `validate_published_item` posts `itemcount=1` and `publishedfileids[0]=${INPUT_ITEMID}` to `https://api.steampowered.com/ISteamRemoteStorage/GetPublishedFileDetails/v1/` using `curl` (falling back to `wget`). The endpoint is unauthenticated and returns the item's public metadata as JSON. The call is idempotent and read-only, leaves no local state, and runs once rather than per attempt. A transport failure, a `result` other than one, a missing item, or a mismatched `consumer_app_id` or `creator` aborts the run before the retry loop.
+
 ## Shared Operational Limits
 
 Both commands run synchronously, with inherited output and no wrapper timeout. Clock correctness matters to time-based code usefulness, but the action does not synchronize or validate time. Network policy, account authorization, Steam Guard challenges, and client state can affect success outside the script's control.

@@ -2,15 +2,17 @@
 
 ## Branch Decision
 
-In [entrypoint.sh](../../entrypoint.sh), `run_steamcmd` branches on whether `STEAM_2FASEED` is empty. Username and password have already passed nonempty checks, but are not otherwise validated.
+In [entrypoint.sh](../../entrypoint.sh), the credentials are used twice. First `authenticate_steamcmd` runs `generate_totp_code` and `build_login_args`, then logs in and quits so the client writes the account's session state and `get_logged_in_steamid` can read the logging-in SteamID for the ownership pre-check. Separately, `run_steamcmd` repeats `generate_totp_code` and `build_login_args` for the upload invocation. Username and password have already passed nonempty checks, but are not otherwise validated.
 
-| Condition | Execution | Status Observed By Loop |
+| Condition | Execution | Status Observed |
 |---|---|---|
-| Seed empty/unset | SteamCMD login with username and password, then upload and quit | SteamCMD status |
-| Seed supplied; helper succeeds | Enable invariant globalization; capture helper stdout; validate the 5-6 character alphanumeric shape; login with username, password, and generated code; upload and quit | SteamCMD status |
+| Seed empty/unset | SteamCMD login with username and password | SteamCMD status |
+| Seed supplied; helper succeeds | Enable invariant globalization; capture helper stdout; validate the 5-6 character alphanumeric shape; login with username, password, and generated code | SteamCMD status |
 | Seed supplied; helper fails or emits a malformed code | Return one without running client | One |
 
 No fallback from failed helper generation to password-only login exists. No email challenge handler, interactive input protocol, saved-session import, or alternative authenticator is implemented by this script. Any client interaction beyond its command arguments belongs to SteamCMD and may block or fail.
+
+The pre-check is not an authentication step. `ISteamRemoteStorage/GetPublishedFileDetails` is unauthenticated and returns public metadata; the check it enforces is that the item's `creator` matches the account that just logged in.
 
 ## Data Boundaries
 
@@ -26,4 +28,4 @@ The margin is a skew allowance, not a guarantee: a client whose clock runs far e
 
 ## Evidence
 
-[tests/test_entrypoint.sh](../../tests/test_entrypoint.sh) covers the code-shape matcher and the window wait, and documentation-time mocks verified that failed generation prevents the client call. No actual code was generated, credentials supplied, or Steam login attempted. Helper internals and live Steam Guard compatibility remain [unverified](../ambiguities-and-open-questions.md).
+[tests/test_entrypoint.sh](../../tests/test_entrypoint.sh) covers the code-shape matcher and the window wait, and documentation-time mocks verified that failed generation prevents the client call. No actual code was generated, credentials supplied, or Steam login attempted. Helper internals, live Steam Guard compatibility, and live `GetPublishedFileDetails` responses remain [unverified](../ambiguities-and-open-questions.md).

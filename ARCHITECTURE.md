@@ -48,9 +48,10 @@ The action previously ran inside a Docker container. GitHub's Ubuntu 26.04 runne
 1. **Installation**: The runner executes `scripts/install-steamcmd.sh`, which ensures a 32-bit runtime, downloads Valve's SteamCMD archive, bootstraps the client, and downloads the `steam-totp` helper into `${STEAMCMD_ROOT}` (default `${RUNNER_TEMP}/steamcmd`).
 2. **Validation**: The entrypoint script validates required environment variables (`STEAM_USERNAME`, `STEAM_PASSWORD`), requires an executable client, validates the inputs, and validates the content path and an explicitly requested preview image.
 3. **Configuration**: A `workshop.vdf` file is generated with the provided inputs (`appid`, `itemid`, `path`, `changenote`, `icon`), including a `previewfile` field when a preview image applies. A preview larger than 512 pixels in either dimension is first downscaled into a copy under `${STEAMCMD_ROOT}`.
-4. **Authentication**: The script authenticates with Steam using `steamcmd`, optionally generating a 2FA code from the provided seed.
-5. **Upload**: The action retries the workshop upload up to three times on failure.
-6. **Completion**: On success, the action exits with status `0`. On failure, it prints the client logs and exits with status `2`.
+4. **Authentication**: The script authenticates with Steam using `steamcmd`, optionally generating a 2FA code from the provided seed, and resolves the logging-in account's SteamID.
+5. **Pre-upload validation**: Before any content is sent, the script queries `ISteamRemoteStorage/GetPublishedFileDetails` and fails as a clear pre-upload error unless the item exists and its app and creator match the requested app and the logging-in account.
+6. **Upload**: The action retries the workshop upload up to three times on failure.
+7. **Completion**: On success, the action exits with status `0`. On failure, it prints the client logs and exits with status `2`.
 
 ```mermaid
   sequenceDiagram
@@ -58,6 +59,7 @@ The action previously ran inside a Docker container. GitHub's Ubuntu 26.04 runne
     participant Installer as Installer Script
     participant Entrypoint as Entrypoint Script
     participant SteamCmd as Steam Client
+    participant WebApi as Steam Web API
     participant Workshop as Steam Workshop
 
     GitHubActions->>Installer: Run install step
@@ -66,7 +68,11 @@ The action previously ran inside a Docker container. GitHub's Ubuntu 26.04 runne
     Entrypoint->>Entrypoint: Validate Inputs
     Entrypoint->>Entrypoint: Generate workshop.vdf
     Entrypoint->>SteamCmd: Authenticate with Steam
-    SteamCmd->>Workshop: Upload Workshop Item
+    Entrypoint->>WebApi: GetPublishedFileDetails(itemid)
+    WebApi-->>Entrypoint: result, consumer_app_id, creator
+    Entrypoint->>Entrypoint: Reject mismatched app or creator
+    Entrypoint->>SteamCmd: Upload Workshop Item
+    SteamCmd->>Workshop: Content upload
     alt Success
       Workshop-->>SteamCmd: Confirm Upload
       SteamCmd-->>Entrypoint: Exit 0
@@ -82,7 +88,7 @@ The action previously ran inside a Docker container. GitHub's Ubuntu 26.04 runne
 | Component | Responsibility | Principal Dependencies | Lifetime or Ownership |
 |-----------|----------------|------------------------|-----------------------|
 | Installer Script (`scripts/install-steamcmd.sh`) | Ensures a 32-bit runtime, downloads and bootstraps SteamCMD, downloads the TOTP helper. | `curl`/`wget`, `tar`, Steam CDN, GitHub Releases | Install step |
-| Entrypoint Script (`entrypoint.sh`) | Validates inputs, generates configuration, and orchestrates the upload process. | `steamcmd`, `steam-totp` | Update step |
+| Entrypoint Script (`entrypoint.sh`) | Validates inputs, generates configuration, verifies the target item's app and creator, and orchestrates the upload process. | `steamcmd`, `steam-totp`, `curl`/`wget` | Update step |
 | Steam Client (`steamcmd`) | Handles authentication and workshop upload operations. | Steam Workshop API | Update step |
 | Steam TOTP Tool (`steam-totp`) | Generates time-based one-time passwords for 2FA. | `STEAM_2FASEED` | Update step |
 | Workshop VDF Configuration (`workshop.vdf`) | Stores workshop metadata for upload. | Entrypoint Script | Update step |
@@ -130,7 +136,8 @@ bash tests/test_entrypoint.sh
 - **No Persistent Storage**: The action does not persist data beyond the job lifetime, though the installed client and its Steam session remain under `${STEAMCMD_ROOT}` until the runner is discarded.
 - **Mutable Client Download**: SteamCMD is fetched from an unpinned CDN URL; the helper URL carries a version but no integrity check.
 - **Limited Retries**: Upload retries are capped at three attempts.
-- **Steam API Dependencies**: The action relies on the Steam Workshop API and `steamcmd` for authentication and upload operations.
+- **Pre-Upload Item Validation**: The item's app and creator are verified through the unauthenticated public Steam Web API before any content is sent; upload permissions and uploaded bytes are not verified.
+- **Steam API Dependencies**: The action relies on the Steam Workshop API, the public Steam Web API, and `steamcmd` for validation, authentication, and upload operations.
 
 ## 🔗 External Dependencies
 
@@ -140,6 +147,8 @@ bash tests/test_entrypoint.sh
 | 32-bit glibc runtime | Required by the i386 SteamCMD client | Preinstalled on hosted runners; `lib32gcc-s1` or `glibc.i686` otherwise |
 | `steamcmd` | Steam authentication and workshop upload | Steam CDN archive, unpinned |
 | `steam-totp` | Generates TOTP codes for 2FA | hmlendea/steam-totp v1.0.1 |
+| `curl` or `wget` | Queries the public `GetPublishedFileDetails` endpoint for the pre-upload check | Runner image |
+| Steam Web API | Pre-upload item metadata validation | Valve Corporation |
 | Steam Workshop API | Workshop upload operations | Valve Corporation |
 
 The action does not introduce additional external dependencies beyond those required for its core functionality.
