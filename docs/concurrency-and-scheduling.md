@@ -14,6 +14,6 @@ The repository commits one workflow, [release-latest-tag.yml](../.github/workflo
 
 ## Time Dependencies
 
-The optional helper generates time-based codes. Host clock correctness and accepted Steam authentication windows are external prerequisites. The script does not wait for a fresh code window or distinguish rate limiting from other failures. A two-second local delay is not a remote backoff policy.
+The optional helper generates time-based codes. Host clock correctness and accepted Steam authentication windows are external prerequisites. A seeded retry waits for the next code window before regenerating, but the script still does not distinguish rate limiting from other failures, and any delay is only a local timing policy, not a remote backoff observed from Steam.
 
 When modifying retries, review repeated authentication load, item update overlap, eventual-success semantics, and [failure tests](./testing.md) together.

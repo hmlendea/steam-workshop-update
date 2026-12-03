@@ -20,8 +20,10 @@ Helper stdout becomes a single quoted login argument after Bash removes trailing
 
 ## Time And Retries
 
-Every seeded retry calls the helper again. A new invocation does not guarantee a different code within the same time interval. The two-second retry delay does not align to a new interval, and there is no clock-skew detection. Persistent generation failure exhausts the retry budget ([retry policy](./retries-and-exit-status.md)) before any client call.
+Every seeded retry calls the helper again. Because Steam derives the code from a 30-second window aligned to the Unix epoch, a retry that ran inside the same window would regenerate the code and present the unchanged value, which Steam rejects as a mismatch. A seeded retry therefore calls `wait_for_next_totp_window` instead of the fixed two-second delay: it sleeps for the unspent part of the current window plus `TOTP_WINDOW_MARGIN_SECONDS` (two seconds of clock-skew margin), so the regenerated code belongs to a different window. An unseeded retry keeps the fixed two-second delay, because no code is regenerated.
+
+The margin is a skew allowance, not a guarantee: a client whose clock runs far enough ahead of Steam's can still reuse a window's code at a boundary, and there is no clock-skew detection. The same margin extends each wait, so a retry near a boundary may sleep for up to one window plus the margin. Persistent generation failure exhausts the retry budget ([retry policy](./retries-and-exit-status.md)) before any client call.
 
 ## Evidence
 
-[tests/test_entrypoint.sh](../../tests/test_entrypoint.sh) covers the code-shape matcher, and documentation-time mocks verified that failed generation prevents the client call. No actual code was generated, credentials supplied, or Steam login attempted. Helper internals and live Steam Guard compatibility remain [unverified](../ambiguities-and-open-questions.md).
+[tests/test_entrypoint.sh](../../tests/test_entrypoint.sh) covers the code-shape matcher and the window wait, and documentation-time mocks verified that failed generation prevents the client call. No actual code was generated, credentials supplied, or Steam login attempted. Helper internals and live Steam Guard compatibility remain [unverified](../ambiguities-and-open-questions.md).

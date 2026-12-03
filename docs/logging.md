@@ -13,6 +13,7 @@ There is no logging library or configuration file. The [entrypoint](../entrypoin
 | Preview resolution notice | Before descriptor generation | States the resolved path or that the field is omitted |
 | `Attempt N of 3...` | Before helper/client invocation | Progress; incremented per iteration |
 | `Attempt N failed.` / `Retrying...` | After nonzero result | Generic failure; no status code or category recorded |
+| `Waiting N seconds for the next two-factor authentication window...` | Before a seeded retry | Window-aligned delay; the seconds value varies per attempt |
 | `All 3 attempts failed.` | Terminal loop failure | Reached after three failed attempts |
 | `stderr.txt`, `workshop_log.txt` contents | Terminal failure block | Entire file content, not filtered excerpts |
 | External tool text | During invocation | Client/helper-specific, no wrapper normalization |

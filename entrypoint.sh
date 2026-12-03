@@ -20,6 +20,13 @@ POST_UPLOAD_COOLDOWN_SECONDS=30
 PREVIEW_MAX_DIMENSION=512
 PREVIEW_DOWNSCALED_FILE="${STEAMCMD_ROOT}/preview"
 
+# Steam derives the two-factor code from a 30-second window aligned to the Unix
+# epoch. Regenerating a code within the same window after a failed attempt
+# yields an identical code that Steam rejects as a mismatch, so a seeded retry
+# must cross into the next window before the helper runs again.
+TOTP_WINDOW_SECONDS=30
+TOTP_WINDOW_MARGIN_SECONDS=2
+
 # ImageMagick entry points, resolved once. Version 7 exposes a single `magick`
 # command, while version 6 exposes separate `convert` and `identify` binaries.
 IMAGE_CONVERT_CMD=()
@@ -331,6 +338,21 @@ run_steamcmd() {
     HOME="${STEAMCMD_HOME}" "${steamcmd_args[@]}"
 }
 
+# A two-factor code is derived from a fixed 30-second window, so regenerating it
+# within the same window after a failure repeats the rejected code. Sleeping
+# until the next window, plus a margin for clock skew, guarantees the retry
+# presents a fresh code.
+wait_for_next_totp_window() {
+    local now
+    now="$(date +%s)"
+
+    local seconds_into_window=$((now % TOTP_WINDOW_SECONDS))
+    local seconds_to_wait=$((TOTP_WINDOW_SECONDS - seconds_into_window + TOTP_WINDOW_MARGIN_SECONDS))
+
+    echo "Waiting ${seconds_to_wait} seconds for the next two-factor authentication window..."
+    sleep "${seconds_to_wait}"
+}
+
 # Attempt loop. The command is tested directly so that a failed attempt is
 # retried rather than aborting the script through errexit.
 ATTEMPTS_CURRENT=0
@@ -349,7 +371,12 @@ while [[ ${ATTEMPTS_CURRENT} -lt ${ATTEMPTS_MAX} ]]; do
 
     if [[ ${ATTEMPTS_CURRENT} -lt ${ATTEMPTS_MAX} ]]; then
         echo "Retrying..."
-        sleep 2
+
+        if [[ -n "${STEAM_2FASEED:-}" ]]; then
+            wait_for_next_totp_window
+        else
+            sleep 2
+        fi
     fi
 done
 

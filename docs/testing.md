@@ -4,7 +4,7 @@
 
 The repository ships one automated suite, [tests/test_entrypoint.sh](../tests/test_entrypoint.sh), plus an optional integration harness under `tests/integration/` that requires real Steam credentials and an authorized Workshop item. There is no test-enforcing CI workflow, so the suite is not enforced automatically; the only repository-owned workflow maintains the `latest` tag.
 
-The unit suite sources the entrypoint's functions, extracts the real retry loop, and asserts validation (including the preview-image resolver), redaction, TOTP shape, strict-mode, exit-status, arg-array, and native-execution properties. Running it requires Bash only: no network, SteamCMD, or credentials.
+The unit suite sources the entrypoint's functions, extracts the real retry loop, and asserts validation (including the preview-image resolver), redaction, TOTP shape and window wait, strict-mode, exit-status, arg-array, and native-execution properties. Running it requires Bash only: no network, SteamCMD, or credentials.
 
 A local container run without credentials tests only early validation, not authentication or upload. Building the local test image verifies installation steps, not successful publication.
 
@@ -12,7 +12,7 @@ A local container run without credentials tests only early validation, not authe
 
 On 2026-11-16:
 - `bash -n entrypoint.sh` and `bash -n scripts/install-steamcmd.sh` passed syntax validation.
-- `bash tests/test_entrypoint.sh` passed all 64 assertions, including the extracted retry loop producing exactly three attempts on persistent failure and one on immediate success, plus the preview-image resolver, explicit-icon validation, and the downscaling suites.
+- `bash tests/test_entrypoint.sh` passed all 70 assertions, including the extracted retry loop producing exactly three attempts on persistent failure and one on immediate success, the TOTP window wait for seeded retries, the fixed delay without a seed, plus the preview-image resolver, explicit-icon validation, and the downscaling suites.
 
 The suite covers local control flow only; it does not observe real client statuses, VDF contents on disk, executable availability, or remote effects.
 
@@ -28,7 +28,7 @@ No Docker build, real helper execution, Steam authentication, or upload was atte
 | Preview sizing | Oversized landscape, square, and portrait; within-limit; exact-limit; unreadable file; absent ImageMagick | Bounding box, aspect ratio, no enlargement, dedicated copy under `${STEAMCMD_ROOT}`, fatal exit on unreadable input |
 | File failures | Unwritable target, missing content, old descriptor | Intended stop/continue behaviour; no accidental stale upload |
 | Authentication | No seed, valid helper result, helper nonzero, empty helper output | Argument boundaries, client gating, status propagation |
-| Retries | All fail, first succeeds, later succeeds | Exact call count, finite budget, delay policy, no extra publication after success |
+| Retries | All fail, first succeeds, later succeeds | Exact call count, finite budget, delay policy, seeded window alignment, no extra publication after success |
 | Ambient state | `ATTEMPTS` set in the environment | Retry budget must not depend on unrelated environment |
 | Diagnostics | Missing/large/sensitive logs | Final status, bounded output, redaction policy |
 | Integration | Controlled account and disposable authorized item | Confirm actual item content, changenote, authorization, and final logs |

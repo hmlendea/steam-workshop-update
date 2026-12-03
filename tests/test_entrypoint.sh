@@ -105,6 +105,7 @@ load_entrypoint_functions() {
     sed -n '/^resolve_image_tooling()/,/^}/p' "$ENTRYPOINT" >> "$tmpfile"
     sed -n '/^downscale_preview_file()/,/^}/p' "$ENTRYPOINT" >> "$tmpfile"
     sed -n '/^run_steamcmd()/,/^}/p' "$ENTRYPOINT" >> "$tmpfile"
+    sed -n '/^wait_for_next_totp_window()/,/^}/p' "$ENTRYPOINT" >> "$tmpfile"
     source "$tmpfile"
     rm -f "$tmpfile"
 }
@@ -142,9 +143,11 @@ read_test_image_dimensions() {
 test_sanitize_output() {
     echo -e "\n${YELLOW}=== Test Suite: sanitize_output ===${NC}"
 
-    STEAM_PASSWORD="secret123"
-    STEAM_2FACODE="ABC123"
-    STEAM_2FASEED="myseed"
+    # Keep the credentials scoped to this suite so the seeded-retry path in the
+    # retry suites is not accidentally enabled by a leaked seed.
+    local STEAM_PASSWORD="secret123"
+    local STEAM_2FACODE="ABC123"
+    local STEAM_2FASEED="myseed"
 
     local result
     result=$(sanitize_output "test secret123 test ABC123 myseed")
@@ -414,6 +417,74 @@ test_retry_counter() {
     assert_eq "Success stops after one attempt" "1" "$attempts"
 }
 
+test_totp_retry_window() {
+    echo -e "\n${YELLOW}=== Test Suite: TOTP Retry Window ===${NC}"
+
+    local window_source
+    window_source=$(sed -n '/^wait_for_next_totp_window()/,/^}/p' "$ENTRYPOINT")
+
+    if [[ -z "$window_source" ]]; then
+        assert_eq "TOTP window wait found in entrypoint.sh" "present" "missing"
+        return
+    fi
+
+    # A retry inside a window must sleep past the remaining seconds plus the
+    # skew margin, so the regenerated code differs from the rejected one.
+    # 1000000005 falls 15 seconds into a 30-second window, so the wait is 17.
+    local slept
+    slept=$(
+        TOTP_WINDOW_SECONDS=30
+        TOTP_WINDOW_MARGIN_SECONDS=2
+        date() { echo 1000000005; }
+        sleep() { echo "$1"; }
+        eval "$window_source"
+        wait_for_next_totp_window | tail -1
+    )
+    assert_eq "Mid-window retry waits to the next window" "17" "$slept"
+
+    # A retry exactly on a boundary still waits a full window plus the margin,
+    # because the current window's code was already presented and rejected.
+    local boundary_slept
+    boundary_slept=$(
+        TOTP_WINDOW_SECONDS=30
+        TOTP_WINDOW_MARGIN_SECONDS=2
+        date() { echo 1000000020; }
+        sleep() { echo "$1"; }
+        eval "$window_source"
+        wait_for_next_totp_window | tail -1
+    )
+    assert_eq "Boundary retry waits a full window plus margin" "32" "$boundary_slept"
+
+    local loop_source
+    loop_source=$(sed -n '/^# Attempt loop/,/^done$/p' "$ENTRYPOINT")
+
+    # A seeded failure must wait for the next window rather than a fixed delay.
+    local seeded_output
+    seeded_output=$(
+        STEAM_2FASEED="fake-seed"
+        ATTEMPTS_MAX=2
+        run_steamcmd() { return 1; }
+        wait_for_next_totp_window() { echo "WINDOW_WAIT"; }
+        sleep() { echo "FIXED_SLEEP"; }
+        eval "$loop_source"
+    ) 2>/dev/null
+    assert_contains "Seeded retry waits for the next window" "$seeded_output" "WINDOW_WAIT"
+    assert_not_contains "Seeded retry does not use the fixed delay" "$seeded_output" "FIXED_SLEEP"
+
+    # Without a seed there is no code to regenerate, so the fixed delay remains.
+    local unseeded_output
+    unseeded_output=$(
+        STEAM_2FASEED=""
+        ATTEMPTS_MAX=2
+        run_steamcmd() { return 1; }
+        wait_for_next_totp_window() { echo "WINDOW_WAIT"; }
+        sleep() { echo "FIXED_SLEEP"; }
+        eval "$loop_source"
+    ) 2>/dev/null
+    assert_contains "Unseeded retry uses the fixed delay" "$unseeded_output" "FIXED_SLEEP"
+    assert_not_contains "Unseeded retry does not wait for a window" "$unseeded_output" "WINDOW_WAIT"
+}
+
 test_totp_validation() {
     echo -e "\n${YELLOW}=== Test Suite: TOTP Validation ===${NC}"
 
@@ -531,6 +602,7 @@ main() {
     test_downscale_preview_file
     test_retry_counter
     test_totp_validation
+    test_totp_retry_window
     test_run_steamcmd_argument_array
     test_strict_mode
     test_no_container_execution
